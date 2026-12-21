@@ -63,7 +63,7 @@ enum Target {
 /// UI state of the local adjustments.
 pub struct LocalUi {
     pub selected: Option<usize>,
-    /// Armed U-point tool (stays armed for several placements) and whether it makes neutral ones.
+    /// Armed placing tool (stays armed for several placements).
     pub tool: Option<LocalTool>,
     /// Polygon being drawn.
     pub draft: Vec<[f32; 2]>,
