@@ -43,8 +43,19 @@ pub const COLORAZO: LinkApp = LinkApp {
     tray_title: "Colorazo",
 };
 
+/// The HDR merge and tone-mapping editor. Ctrl+Alt+D is not one of PhotoCraft's own shortcuts (0.24.6).
+pub const DYNAMAZO: LinkApp = LinkApp {
+    name: "Dynamazo",
+    exe: "dynamazo",
+    layer_name: "Dynamazo",
+    in_file: "dynamazo_in.tif",
+    hotkey: "Ctrl+Alt+D",
+    instance_port: 47875,
+    tray_title: "Dynamazo",
+};
+
 /// Every known azo app (the launcher starts each one it finds installed).
-pub const APPS: &[LinkApp] = &[SILVERAZO, COLORAZO];
+pub const APPS: &[LinkApp] = &[SILVERAZO, COLORAZO, DYNAMAZO];
 
 impl LinkApp {
     /// File name of the executable on this platform.

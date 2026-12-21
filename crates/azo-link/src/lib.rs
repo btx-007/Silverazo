@@ -1,4 +1,4 @@
-//! PhotoCraft link shared by the azo apps (Silverazo, Colorazo).
+//! PhotoCraft link shared by the azo apps (Silverazo, Colorazo, Dynamazo).
 //!
 //! * [`app`]: which app uses the link ([`LinkApp`]: names, exchange file, layer name, hotkey, port).
 //! * [`transport`]: JSON lines over 127.0.0.1.
@@ -21,6 +21,6 @@ pub mod launcher;
 pub mod lock;
 pub mod transport;
 
-pub use app::{LinkApp, APPS, COLORAZO, SILVERAZO};
+pub use app::{LinkApp, APPS, COLORAZO, DYNAMAZO, SILVERAZO};
 pub use client::{fetch_active, result_path, send_back, FetchedImage, LinkError, PcClient};
 pub use config::LinkConfig;

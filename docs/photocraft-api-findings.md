@@ -178,3 +178,20 @@ Measured with `session.inspect` a few seconds after `app.open` (test instances, 
 - `app.open`'s own reply always shows the path; only `session.inspect` (and Save) show that it was dropped.
 - `--automation-write-root` given **twice** makes PhotoCraft exit at start (no window, no port). Only one write root.
 - File format, bit depth and size make no difference.
+## Opening results as new documents, 32-bit files (2026-12-21, PhotoCraft 0.24.6)
+
+Probe for Dynamazo (merged pictures are new documents, not layers): a `--new-instance` test copy with read roots
+`C:\` plus a test folder and write root `C:\`, then `app.open {path}` for three files on C:.
+
+| file | `app.open` | `session.inspect` path | `document.inspect` depth |
+|---|---|---|---|
+| 16-bit TIFF, 3430×4558 | new tab | kept | 16 |
+| OpenEXR (32-bit float) | new tab | kept | 32 |
+| 32-bit float TIFF (LZW) | new tab | kept | 32 |
+
+- So a merge result can be opened in the linked PhotoCraft as a **new document** with `launch::open_files`; with the
+  launcher's write root (the drive of the exchange folder) a file on that drive keeps its path, so File > Save writes to it.
+- PhotoCraft opens 32-bit scenes as 32-bit documents (mode `Rgb`).
+- Shortcut check for new hotkeys: `photocraft-cli commands --json` lists every `shortcut`. With Ctrl and Alt PhotoCraft
+  uses A (`select.allLayers`), E, F, G, P, S, V, W and Z; **Ctrl+Alt+D is free** (Dynamazo). Silverazo's Ctrl+Alt+A
+  is also PhotoCraft's own "select all layers"; the global hotkey takes it first while an azo app runs.

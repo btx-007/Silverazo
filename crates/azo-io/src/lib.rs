@@ -2,6 +2,7 @@
 //!
 //! * Open: JPEG, PNG, TIFF (8/16-bit; grey promoted to RGB; alpha dropped).
 //! * Save: TIFF 8/16-bit (LZW), JPEG (quality 1..100, default 90), PNG 8/16-bit. Format from the extension.
+//! * Pictures with values above 1 (merged scenes): 32-bit float TIFF and OpenEXR, see [`float`].
 //!
 //! Colour: pixels are treated as sRGB. The ICC profile and EXIF block of the opened file are kept in
 //! [`Metadata`] and written back by [`save_with_meta`]: ICC into TIFF, JPEG and PNG; EXIF into JPEG and
@@ -16,10 +17,13 @@ use std::io::BufWriter;
 use std::path::Path;
 use std::sync::OnceLock;
 
+pub mod float;
+pub use float::{is_float_file, load_float, save_float, FloatFormat};
+
 /// A decoded image plus what we know about the file.
 pub struct Loaded {
     pub image: ImageF32,
-    /// 8 or 16.
+    /// 8 or 16 (32 for the float scene of a "Save and edit later" file).
     pub bit_depth: u8,
     /// ICC profile and EXIF of the file, for passing through to the saved file.
     pub meta: Metadata,
@@ -102,9 +106,14 @@ per channel; CMYK, Lab and 32-bit files are not supported. Convert the file to 1
 pub const SILVERAZO_TAG: u16 = 65000;
 /// Private TIFF tag that holds Colorazo's settings in a "Save and edit later" file.
 pub const COLORAZO_TAG: u16 = 65001;
+/// Private TIFF tag that holds Dynamazo's settings in a "Save and edit later" file.
+pub const DYNAMAZO_TAG: u16 = 65002;
 /// Every known edit-later tag with the name of the app that writes it.
-pub const EDIT_LATER_TAGS: &[(u16, &str)] =
-    &[(SILVERAZO_TAG, "Silverazo"), (COLORAZO_TAG, "Colorazo")];
+pub const EDIT_LATER_TAGS: &[(u16, &str)] = &[
+    (SILVERAZO_TAG, "Silverazo"),
+    (COLORAZO_TAG, "Colorazo"),
+    (DYNAMAZO_TAG, "Dynamazo"),
+];
 
 /// What a "Save and edit later" TIFF carries besides the processed image.
 pub struct EditLater {
@@ -309,6 +318,40 @@ pub fn save_edit_later(
     Ok(())
 }
 
+/// "Save and edit later" with a scene (values above 1): like [`save_edit_later`], but the second directory
+/// holds `scene` in linear light as 16-bit float samples. [`read_edit_later`] gives it back unchanged
+/// (`bit_depth` 32 marks a float original).
+pub fn save_edit_later_scene(
+    path: &Path,
+    processed: &ImageF32,
+    opt: SaveOptions,
+    meta: &Metadata,
+    scene: &ImageF32,
+    tag: u16,
+    settings_json: &str,
+) -> Result<()> {
+    if !float::is_tiff(path) {
+        bail!("\"Save and edit later\" needs a TIFF file (.tif)");
+    }
+    let file = File::create(path).with_context(|| format!("cannot create {}", path.display()))?;
+    let mut out = BufWriter::new(file);
+    let mut enc = tiff::encoder::TiffEncoder::new(&mut out)?
+        .with_compression(tiff::encoder::Compression::Lzw);
+    write_tiff_ifd(&mut enc, processed, opt.bit_depth, opt, Some(meta), None)?;
+    let json = ascii_json(settings_json);
+    write_tiff::<float::Rgb16Float, _>(
+        &mut enc,
+        scene,
+        &float::half_bits(scene),
+        SaveOptions { dpi: None, ..opt },
+        None,
+        Some((tag, &json)),
+    )?;
+    use std::io::Write;
+    out.flush()?;
+    Ok(())
+}
+
 /// Reads the edit-later part of a TIFF, if it has one, with the original in linear light. `Ok(None)`
 /// for every other file, including TIFFs without an edit-later tag ([`EDIT_LATER_TAGS`]) and non-TIFF
 /// files.
@@ -352,9 +395,22 @@ pub fn read_edit_later_with(path: &Path, transfer: Transfer) -> Result<Option<Ed
         (DecodingResult::U16(v), Transfer::Encoded) if v.len() == n => {
             from_codes(w, h, &v, 65535.0)
         }
+        // A scene (save_edit_later_scene): linear values, kept as they are.
+        (DecodingResult::F16(v), _) if v.len() == n => {
+            let f: Vec<f32> = v.iter().map(|x| x.to_f32()).collect();
+            from_codes(w, h, &f, 1.0)
+        }
         _ => bail!("the original image in this file has an unexpected format"),
     };
     let bit_depth = match d.colortype()? {
+        _ if d
+            .find_tag_unsigned_vec::<u16>(tiff::tags::Tag::SampleFormat)
+            .ok()
+            .flatten()
+            .is_some_and(|f| f.first() == Some(&3)) =>
+        {
+            32
+        }
         tiff::ColorType::RGB(16) => 16,
         _ => 8,
     };

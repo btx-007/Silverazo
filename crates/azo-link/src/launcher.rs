@@ -1,13 +1,13 @@
-//! The "linked PhotoCraft" shortcut program, shared by `silverazo-launch` and `colorazo-launch`
-//! (each is a tiny `main` that calls [`main`] with its own [`LinkApp`]).
+//! The "linked PhotoCraft" shortcut program, shared by `silverazo-launch`, `colorazo-launch` and
+//! `dynamazo-launch` (each is a tiny `main` that calls [`main`] with its own [`LinkApp`]).
 //!
 //! 1. Starts PhotoCraft with the control channel (unless a linked one already runs).
 //! 2. Starts the app (from the same folder) in linked mode, or brings the running one to the front.
 //! 3. When it started PhotoCraft, it also starts every other installed azo app (Colorazo BUILD_PLAN §11),
 //!    minimised (`--linked --tray`), so each app's hotkey works at once. One PhotoCraft serves them all.
 //!
-//! Then, in PhotoCraft, press the app's hotkey (Silverazo Ctrl+Alt+A, Colorazo Ctrl+Alt+C) to edit the
-//! current image there.
+//! Then, in PhotoCraft, press the app's hotkey (Silverazo Ctrl+Alt+A, Colorazo Ctrl+Alt+C, Dynamazo
+//! Ctrl+Alt+D) to edit the current image there.
 //!
 //! Photos given as arguments open in the linked PhotoCraft. That makes the launcher usable as the
 //! "PhotoCraft" program of other apps (LightCraft: Settings > General > External Editing), so their
