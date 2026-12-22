@@ -136,6 +136,12 @@ Found in the `photocraft-cli.exe` binary and confirmed with small probe plug-ins
 - **A fresh module instance for every tile** (each run: 2 allocations, 1 filter call).
 - **Limits:** an instruction budget per call and ~60 s for the whole run; errors read "plug-in exceeded its
   instruction budget", "plug-in exceeded its time budget", "plug-in trapped".
+- **Random "exceeded its instruction budget" (0.24.6, measured 2026-12-22):** a run sometimes stops with this error
+  within the first second although the plug-in is far below the budget; the same run then works. Starting the
+  Silverazo plug-in ("027 Glowing Skin", 16 megapixels) from `photocraft-cli`: 10 of 49 starts failed with all
+  threads, 0 of 25 with `RAYON_NUM_THREADS=1`. The Dynamazo plug-in failed once in about 50 starts. 30,000 parallel
+  calls of the Dynamazo module in wasmi 2.0.6 outside PhotoCraft never failed. So it looks like a fault in how
+  PhotoCraft runs tiles in parallel. Workaround: run the filter again. Not checked in the PhotoCraft window.
 - `plugin.reload {path}` loads plug-ins from a folder for that headless run only; the user's
   `%APPDATA%\Photocraft\config.toml` was unchanged afterwards. `plugin.install {path | data, replace}` (also the GUI's
   Filter › Plug-ins › Install Plug-in…) loads the plug-in **for the running session only** on 0.24.6: after a restart
