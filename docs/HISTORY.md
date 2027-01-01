@@ -36,6 +36,7 @@ Recommendation: shared, so a fix is made once.
 | 2026-12-18 | 0.3.1 | Two new filters, shared with Colorazo: **Dodge & Burn** (small spots darker or brighter than their surroundings get stronger) and **Light Shaping** (broad areas of light and shade, like many soft radial filters on a landscape). Both tried by the user in the installed app. |
 | 2026-12-19 | 0.3.2 | **Strength** slider for Dodge & Burn and Light Shaping, **full-screen preview** (F / F11), shorter slider labels, and a Dodge & Burn slider in the PhotoCraft plug-in. |
 | 2027-01-01 | 0.3.3 | Photos taken with the camera on its side open **upright** |
+| 2027-01-01 | 0.3.4 | The linked start works with **PhotoCraft 0.25** |
 
 ## Decisions (and why)
 
@@ -119,4 +120,4 @@ Details and test tables: `docs/photocraft-api-findings.md`.
   folder's default permissions; the starter took the exit for a busy port and tried 11 ports in vain.
 - `azo-link` now reads PhotoCraft's error output (`photocraft-start.txt` next to `link.json`): a refused token file is
   deleted once, and PhotoCraft writes a new one with the right permissions. Other reasons are shown in the error.
-- Concerns all three apps. Found by the user after the PhotoCraft update.
+- Concerns all three apps. Found by the user after the PhotoCraft update. Released in 0.3.4.
