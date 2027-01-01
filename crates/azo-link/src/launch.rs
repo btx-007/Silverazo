@@ -28,6 +28,38 @@ pub fn start_linked(cfg: &mut LinkConfig) -> Result<Started> {
     if is_linked_running(cfg) {
         return Ok(Started::AlreadyRunning);
     }
+    let port = start_new(cfg)?;
+    cfg.save()?;
+    Ok(Started::Started { port })
+}
+
+/// Why PhotoCraft exited with code 2, judged by what it wrote to its error output.
+#[derive(Debug, PartialEq, Eq)]
+enum Refusal {
+    /// PhotoCraft 0.25 and later refuse a token file that other accounts can read.
+    TokenFile,
+    /// Anything else, normally a busy port.
+    Other,
+}
+
+fn refusal(stderr: &str) -> Refusal {
+    if stderr.contains("token file") {
+        Refusal::TokenFile
+    } else {
+        Refusal::Other
+    }
+}
+
+/// PhotoCraft's own explanation: its last `photocraft: …` line.
+fn reason(stderr: &str) -> Option<&str> {
+    stderr
+        .lines()
+        .rev()
+        .find_map(|l| l.strip_prefix("photocraft: "))
+}
+
+/// Starts a new linked PhotoCraft and returns its port. Changes `cfg.port`, but does not save.
+fn start_new(cfg: &mut LinkConfig) -> Result<u16> {
     let exe = cfg
         .photocraft()
         .context("PhotoCraft was not found. Set its path in link.json (photocraft_exe).")?;
@@ -35,9 +67,17 @@ pub fn start_linked(cfg: &mut LinkConfig) -> Result<Started> {
     if let Some(dir) = cfg.token_file.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    // PhotoCraft's error output goes to a file (emptied at every start): it outlives us, so a pipe would break.
+    let err_path = cfg.token_file.with_file_name("photocraft-start.txt");
     let first = cfg.port;
-    for port in first..first.saturating_add(11) {
+    let mut port = first;
+    let mut token_replaced = false;
+    let mut last_reason = String::new();
+    while port <= first.saturating_add(10) {
         cfg.port = port;
+        let err_out = std::fs::File::create(&err_path)
+            .map(std::process::Stdio::from)
+            .unwrap_or_else(|_| std::process::Stdio::null());
         // --new-instance: otherwise a PhotoCraft that is already open (without the link) would receive
         // the request and ignore the control flags.
         let mut child = Command::new(&exe)
@@ -63,28 +103,48 @@ pub fn start_linked(cfg: &mut LinkConfig) -> Result<Started> {
             // PhotoCraft outlives us: it must not hold our console or output pipes open.
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
+            .stderr(err_out)
             .spawn()
             .with_context(|| format!("cannot start {}", exe.display()))?;
         let start = Instant::now();
+        let mut exited = false;
         while start.elapsed() < Duration::from_secs(30) {
             if let Some(status) = child.try_wait()? {
-                if status.code() == Some(2) {
-                    break; // port in use → try the next one
+                let text = std::fs::read(&err_path).unwrap_or_default();
+                let text = String::from_utf8_lossy(&text);
+                last_reason = reason(&text).unwrap_or("no reason given").to_owned();
+                if status.code() != Some(2) {
+                    bail!("PhotoCraft exited right away ({status}): {last_reason}");
                 }
-                bail!("PhotoCraft exited right away ({status})");
+                exited = true;
+                if refusal(&text) == Refusal::TokenFile {
+                    if token_replaced {
+                        bail!("PhotoCraft does not accept the link's token file: {last_reason}");
+                    }
+                    // Without the file PhotoCraft writes a new one with the permissions it wants. No linked
+                    // PhotoCraft answers with the old token (checked by the caller), and the apps read the
+                    // file again at every connection.
+                    std::fs::remove_file(&cfg.token_file)
+                        .with_context(|| format!("cannot replace {}", cfg.token_file.display()))?;
+                    token_replaced = true;
+                } else {
+                    port += 1; // port in use → try the next one
+                }
+                break;
             }
             if is_linked_running(cfg) {
-                cfg.save()?;
-                return Ok(Started::Started { port });
+                return Ok(port);
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        if child.try_wait()?.is_none() {
+        if !exited {
             bail!("PhotoCraft started but its control channel did not answer within 30 s");
         }
     }
-    bail!("no free control port between {first} and {}", first + 10)
+    bail!(
+        "PhotoCraft did not start on any control port between {first} and {}: {last_reason}",
+        first.saturating_add(10)
+    )
 }
 
 /// The roots of all drives (Windows: every existing `X:\`; elsewhere `/`).
@@ -203,6 +263,43 @@ fn name_of(p: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_token_file_is_not_a_busy_port() {
+        let token = "2027-01-01 INFO photocraft: start\nphotocraft: cannot configure control authentication: \
+                     I/O: C:\\x\\pc.token: control token file can be reached by others: restrict it\n";
+        assert_eq!(refusal(token), Refusal::TokenFile);
+        assert!(reason(token).unwrap().starts_with("cannot configure"));
+        assert_eq!(refusal("photocraft: address in use"), Refusal::Other);
+        assert_eq!(reason(""), None);
+    }
+
+    /// Needs an installed PhotoCraft and opens its window. Run with PHOTOCRAFT_CONFIG_DIR set to an empty folder:
+    /// `cargo test -p azo-link -- --ignored replaces_a_refused`.
+    #[test]
+    #[ignore]
+    fn replaces_a_refused_token_file() {
+        assert!(
+            std::env::var_os("PHOTOCRAFT_CONFIG_DIR").is_some(),
+            "set PHOTOCRAFT_CONFIG_DIR, so the real settings stay untouched"
+        );
+        let dir = std::env::temp_dir().join("azo-link-start-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = "ab".repeat(32);
+        let mut cfg = LinkConfig {
+            port: 47895,
+            token_file: dir.join("pc.token"),
+            exchange_dir: dir.join("exchange"),
+            ..LinkConfig::load()
+        };
+        // An ordinary file: inherits permissions that let Administrators read it.
+        let _ = std::fs::remove_file(&cfg.token_file);
+        std::fs::write(&cfg.token_file, &old).unwrap();
+        let port = start_new(&mut cfg).unwrap();
+        assert_eq!(port, 47895, "the port was never the problem");
+        assert!(is_linked_running(&cfg));
+        assert_ne!(cfg.read_token().unwrap(), old);
+    }
 
     #[test]
     fn write_root_is_the_drive_of_the_exchange_folder() {

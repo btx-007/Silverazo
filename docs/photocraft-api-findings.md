@@ -201,3 +201,9 @@ Probe for Dynamazo (merged pictures are new documents, not layers): a `--new-ins
 - Shortcut check for new hotkeys: `photocraft-cli commands --json` lists every `shortcut`. With Ctrl and Alt PhotoCraft
   uses A (`select.allLayers`), E, F, G, P, S, V, W and Z; **Ctrl+Alt+D is free** (Dynamazo). Silverazo's Ctrl+Alt+A
   is also PhotoCraft's own "select all layers"; the global hotkey takes it first while an azo app runs.
+
+## Token file permissions (0.25.0, probed 2027-01-01)
+
+- `--control-token-file`: PhotoCraft exits with code 2 and "control token file can be reached by others" when another
+  account (also Administrators) has access. Accepted: owner and SYSTEM only.
+- A missing file is created with exactly these permissions. Exit code 2 is therefore not only "port in use".

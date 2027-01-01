@@ -112,3 +112,11 @@ Details and test tables: `docs/photocraft-api-findings.md`.
   pixels and sets the entry in the kept EXIF to "upright", so a saved copy is not turned twice. JPEG, PNG and TIFF.
 - Pictures from PhotoCraft are opened with `load_as_stored`: never turned, they must go back to the same place.
 - Helps every azo app. Found by the user. Released in 0.3.3.
+
+## Linked start with PhotoCraft 0.25 (2027-01-01)
+
+- PhotoCraft 0.25.0 exits (code 2) when the control token file can be read by other accounts. The old file had the
+  folder's default permissions; the starter took the exit for a busy port and tried 11 ports in vain.
+- `azo-link` now reads PhotoCraft's error output (`photocraft-start.txt` next to `link.json`): a refused token file is
+  deleted once, and PhotoCraft writes a new one with the right permissions. Other reasons are shown in the error.
+- Concerns all three apps. Found by the user after the PhotoCraft update.
