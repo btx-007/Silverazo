@@ -35,6 +35,7 @@ Recommendation: shared, so a fix is made once.
 | 2026-12-18 | 0.3.0 | **Shared with Colorazo** (the colour sister app): engine, files, PhotoCraft link, AI masks and UI widgets moved into shared `azo-*` crates (pictures unchanged, checked by a golden test). One shared PhotoCraft link folder `%APPDATA%\azo-link` (Silverazo's link settings move there on first start), so Silverazo and Colorazo work with the same linked PhotoCraft; either launcher starts PhotoCraft with every installed app in the tray (`--tray`). AI models are kept once for both apps. Fixed 16-bit PNG export (wrong colours). |
 | 2026-12-18 | 0.3.1 | Two new filters, shared with Colorazo: **Dodge & Burn** (small spots darker or brighter than their surroundings get stronger) and **Light Shaping** (broad areas of light and shade, like many soft radial filters on a landscape). Both tried by the user in the installed app. |
 | 2026-12-19 | 0.3.2 | **Strength** slider for Dodge & Burn and Light Shaping, **full-screen preview** (F / F11), shorter slider labels, and a Dodge & Burn slider in the PhotoCraft plug-in. |
+| 2027-01-01 | 0.3.3 | Photos taken with the camera on its side open **upright** |
 
 ## Decisions (and why)
 
@@ -110,4 +111,4 @@ Details and test tables: `docs/photocraft-api-findings.md`.
 - Cameras store photos taken on their side as they are, plus an orientation entry. `azo-io` ignored it; `load_with` now turns the
   pixels and sets the entry in the kept EXIF to "upright", so a saved copy is not turned twice. JPEG, PNG and TIFF.
 - Pictures from PhotoCraft are opened with `load_as_stored`: never turned, they must go back to the same place.
-- Helps every azo app. Found by the user.
+- Helps every azo app. Found by the user. Released in 0.3.3.
