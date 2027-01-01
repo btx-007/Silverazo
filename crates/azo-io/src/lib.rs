@@ -138,7 +138,21 @@ pub fn load(path: &Path) -> Result<Loaded> {
 }
 
 /// Opens JPEG / PNG / TIFF into linear or sRGB-encoded values, keeping the ICC profile and EXIF.
+/// Photos taken with the camera on its side come out upright: the pixels are turned as the file's
+/// orientation entry says, and the entry in [`Metadata::exif`] is set to "upright", so a saved copy is not
+/// turned a second time by other programs.
 pub fn load_with(path: &Path, transfer: Transfer) -> Result<Loaded> {
+    load_turned(path, transfer, true)
+}
+
+/// Like [`load_with`], but the pixels stay as they are stored, whatever the orientation entry says. For
+/// pictures handed over by PhotoCraft, which must go back to the same place.
+pub fn load_as_stored(path: &Path, transfer: Transfer) -> Result<Loaded> {
+    load_turned(path, transfer, false)
+}
+
+fn load_turned(path: &Path, transfer: Transfer, upright: bool) -> Result<Loaded> {
+    use image::metadata::Orientation;
     use image::ImageDecoder;
     let mut decoder = image::ImageReader::open(path)
         .with_context(|| format!("cannot open {}", path.display()))?
@@ -146,11 +160,12 @@ pub fn load_with(path: &Path, transfer: Transfer) -> Result<Loaded> {
         .into_decoder()
         .with_context(|| format!("cannot decode {}", path.display()))?;
     // Metadata is optional: a broken block must not stop the image from opening.
-    let meta = Metadata {
+    let mut meta = Metadata {
         icc: decoder.icc_profile().ok().flatten(),
         exif: decoder.exif_metadata().ok().flatten(),
     };
-    let img = DynamicImage::from_decoder(decoder)
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder)
         .with_context(|| format!("cannot decode {}. {UNSUPPORTED_HINT}", path.display()))?;
     if matches!(
         img,
@@ -160,6 +175,13 @@ pub fn load_with(path: &Path, transfer: Transfer) -> Result<Loaded> {
             "{} is a 32-bit floating-point image. {UNSUPPORTED_HINT}",
             path.display()
         );
+    }
+    if upright {
+        img.apply_orientation(orientation);
+    }
+    // The pixels as loaded are what the user sees and edits, so a saved copy must not be turned again.
+    if let Some(exif) = &mut meta.exif {
+        let _ = Orientation::remove_from_exif_chunk(exif);
     }
     let mut l = from_dynamic_with(img, transfer);
     l.meta = meta;
@@ -584,6 +606,68 @@ mod tests {
         for (a, b) in back.data.iter().zip(&img.data) {
             for c in 0..3 {
                 assert!((a[c] - b[c]).abs() < 1e-3, "{a:?} vs {b:?}");
+            }
+        }
+    }
+
+    /// A minimal EXIF block that holds only the orientation.
+    fn exif_orientation(o: u8) -> Vec<u8> {
+        let mut e = b"II\x2a\0\x08\0\0\0\x01\0".to_vec();
+        e.extend([0x12, 0x01, 3, 0, 1, 0, 0, 0, o, 0, 0, 0]);
+        e.extend([0; 4]);
+        e
+    }
+
+    /// Photos taken with the camera on its side open upright, and a saved copy stays upright.
+    #[test]
+    fn sideways_photos_open_upright() {
+        // Stored 3 × 2:  A B C / D E F, as grey levels.
+        let level = |k: u8| [k as f32 * 40.0 / 255.0; 3];
+        let mut img = ImageF32::new(3, 2);
+        img.data = (1..=6).map(level).collect();
+        let opt = SaveOptions {
+            bit_depth: 8,
+            transfer: Transfer::Encoded,
+            ..Default::default()
+        };
+        let expected: [(u8, u32, [u8; 6]); 4] = [
+            (1, 3, [1, 2, 3, 4, 5, 6]),
+            (3, 3, [6, 5, 4, 3, 2, 1]),
+            // 6: turn 90° clockwise; 8: 90° counter-clockwise.
+            (6, 2, [4, 1, 5, 2, 6, 3]),
+            (8, 2, [3, 6, 2, 5, 1, 4]),
+        ];
+        for (o, w, order) in expected {
+            let png = temp(&format!("turned{o}.png"));
+            let meta = Metadata {
+                icc: None,
+                exif: Some(exif_orientation(o)),
+            };
+            save_with_meta(&png, &img, opt, &meta).unwrap();
+            let tif = temp(&format!("turned{o}.tif"));
+            {
+                let f = File::create(&tif).unwrap();
+                let mut enc = tiff::encoder::TiffEncoder::new(BufWriter::new(f)).unwrap();
+                let mut i = enc
+                    .new_image::<tiff::encoder::colortype::RGB8>(3, 2)
+                    .unwrap();
+                i.encoder()
+                    .write_tag(tiff::tags::Tag::Orientation, o as u16)
+                    .unwrap();
+                i.write_data(&codes8(&img, Transfer::Encoded)).unwrap();
+            }
+            for p in [&png, &tif] {
+                let l = load_with(p, Transfer::Encoded).unwrap();
+                assert_eq!((l.image.w, l.image.h), (w, 6 / w), "{p:?}");
+                assert_eq!(l.image.data, order.map(level).to_vec(), "{p:?}");
+                // Saved and opened again: unchanged.
+                let again = temp(&format!("turned{o}_again.png"));
+                save_with_meta(&again, &l.image, opt, &l.meta).unwrap();
+                let back = load_with(&again, Transfer::Encoded).unwrap();
+                assert_eq!(back.image, l.image, "{p:?} saved again");
+                // PhotoCraft's pictures are never turned.
+                let stored = load_as_stored(p, Transfer::Encoded).unwrap();
+                assert_eq!(stored.image, img, "{p:?} as stored");
             }
         }
     }

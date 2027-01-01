@@ -104,3 +104,10 @@ Details and test tables: `docs/photocraft-api-findings.md`.
 - **Full-screen preview** (2026-12-19, user's idea): `F` / `F11`, View menu or ⛶ in the toolbar; `Esc` or `F` ends it.
   The photo is rendered from the full-size image (up to 64 MP) and shrunk to the screen, so it is sharper than the
   1600 px preview. Silverazo only so far. Released in 0.3.2.
+
+## Portrait photos open upright (2027-01-01)
+
+- Cameras store photos taken on their side as they are, plus an orientation entry. `azo-io` ignored it; `load_with` now turns the
+  pixels and sets the entry in the kept EXIF to "upright", so a saved copy is not turned twice. JPEG, PNG and TIFF.
+- Pictures from PhotoCraft are opened with `load_as_stored`: never turned, they must go back to the same place.
+- Helps every azo app. Found by the user.

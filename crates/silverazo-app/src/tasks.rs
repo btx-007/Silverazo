@@ -186,7 +186,7 @@ pub fn open_file(path: PathBuf, add: bool) -> Result<Msg> {
 pub fn fetch_from_photocraft() -> Result<Msg> {
     let cfg = LinkConfig::load();
     let f = azo_link::fetch_active(&cfg, &SILVERAZO)?;
-    let l = azo_io::load(&f.path)?;
+    let l = azo_io::load_as_stored(&f.path, azo_io::Transfer::Linear)?;
     let name = format!("{} (PhotoCraft)", f.doc_name);
     Ok(loaded(l, name, Origin::PhotoCraft(f)))
 }
